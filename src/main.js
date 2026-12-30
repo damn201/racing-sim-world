@@ -647,6 +647,166 @@ addEventListener('resize', () => {
   composer.setSize(innerWidth, innerHeight);
 });
 
+
+// ------------------------------------------------------------ AI traffic
+// Cars driving the traced road network on the left (Indonesia), each with a
+// route, lane, target speed; they brake for the player and for each other,
+// honk-free but collision-aware, and recycle around the player.
+const trafficRoutes = roadCurves.filter(r => r.type !== 'dirt' || rnd() < 0.9);
+for (const r of trafficRoutes) r.length = r.curve.getLength();
+const trafficColors = [0xd8dde3, 0x1f2937, 0x2563eb, 0xdc2626, 0xf59e0b, 0x059669,
+  0x7c3aed, 0xec4899, 0x0ea5e9, 0x65a30d, 0x92400e, 0x111827];
+const trafficGlass = std({ color: 0x14202c, roughness: 0.15, metalness: 0.3 });
+const trafficTire = std({ color: 0x0a0a0a, roughness: 0.92 });
+const trafficRim = std({ color: 0x9aa0a8, roughness: 0.35, metalness: 0.8 });
+const headMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 1.5 });
+const tailMat = new THREE.MeshStandardMaterial({ color: 0xff3344, emissive: 0xff1122, emissiveIntensity: 1.4 });
+function trafficCarMesh(kind, color) {
+  const g = new THREE.Group();
+  const paint = std({ color, roughness: 0.38, metalness: 0.35 });
+  const wheels = [];
+  const addWheel = (x, z, r = 0.36) => {
+    const pivot = new THREE.Group(); pivot.position.set(x, r, z);
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.3, 18), trafficTire);
+    tire.rotation.x = Math.PI / 2; tire.castShadow = true;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, 0.32, 8), trafficRim);
+    rim.rotation.x = Math.PI / 2;
+    pivot.add(tire, rim); g.add(pivot); wheels.push(pivot);
+  };
+  let len = 4.4, wid = 1.82;
+  if (kind === 'angkot') {           // Indonesian minibus
+    len = 4.9; wid = 1.95;
+    g.add(box(len, 1.55, wid, paint, 0, 1.12, 0));
+    g.add(box(len * 0.92, 0.72, wid * 0.96, trafficGlass, -0.1, 1.72, 0));
+    g.add(box(len * 0.98, 0.16, wid * 1.02, matWhite, 0, 2.14, 0));
+    g.add(box(0.7, 0.5, wid * 0.9, paint, len / 2 + 0.18, 0.72, 0));
+  } else if (kind === 'truck') {
+    len = 7.6; wid = 2.3;
+    g.add(box(2.0, 1.9, wid, paint, 2.7, 1.35, 0));
+    g.add(box(1.7, 0.85, wid * 0.92, trafficGlass, 2.85, 1.95, 0));
+    g.add(box(4.9, 2.5, wid * 1.04, std({ color: 0xe5e7eb, roughness: 0.7 }), -1.2, 1.75, 0));
+    g.add(box(4.9, 0.5, wid * 1.06, paint, -1.2, 0.62, 0));
+  } else if (kind === 'pickup') {
+    len = 5.0; wid = 1.95;
+    g.add(box(len, 0.78, wid, paint, 0, 0.72, 0));
+    g.add(box(1.9, 0.85, wid * 0.92, trafficGlass, 0.75, 1.45, 0));
+    g.add(box(2.2, 0.55, wid * 0.94, std({ color: 0x374151, roughness: 0.8 }), -1.35, 1.05, 0));
+  } else if (kind === 'suv') {
+    len = 4.7; wid = 1.95;
+    g.add(box(len, 0.95, wid, paint, 0, 0.85, 0));
+    g.add(box(2.7, 0.85, wid * 0.9, trafficGlass, -0.25, 1.68, 0));
+    g.add(box(2.5, 0.12, wid * 0.86, paint, -0.25, 2.14, 0));
+  } else {                            // sedan / hatchback
+    g.add(box(len, 0.66, wid, paint, 0, 0.62, 0));
+    g.add(box(2.25, 0.62, wid * 0.88, trafficGlass, -0.15, 1.22, 0));
+    g.add(box(1.95, 0.1, wid * 0.82, paint, -0.15, 1.56, 0));
+  }
+  for (const s of [1, -1]) {
+    g.add(box(0.14, 0.2, 0.44, headMat, len / 2 + 0.02, 0.78, s * wid * 0.32));
+    g.add(box(0.12, 0.18, 0.42, tailMat, -len / 2 - 0.02, 0.82, s * wid * 0.32));
+    addWheel(len * 0.33, s * wid * 0.5, kind === 'truck' ? 0.48 : 0.36);
+    addWheel(-len * 0.33, s * wid * 0.5, kind === 'truck' ? 0.48 : 0.36);
+  }
+  g.add(box(0.08, 0.3, 0.85, matWhite, len / 2 + 0.06, 0.42, 0));   // plate
+  g.userData.wheels = wheels; g.userData.len = len; g.userData.wid = wid;
+  return g;
+}
+const TRAFFIC_COUNT = 42;
+const traffic = [];
+function placeTraffic(a, nearPlayer) {
+  // pick a route point 240-620 m from the player so traffic feels alive
+  for (let tries = 0; tries < 26; tries++) {
+    const route = pick(trafficRoutes);
+    const u = rnd();
+    const p = route.curve.getPointAt(u);
+    const d = Math.hypot(p.x - car.position.x, p.z - car.position.z);
+    if (!nearPlayer || (d > 230 && d < 640)) {
+      a.route = route; a.u = u; a.dir = rnd() < 0.5 ? 1 : -1;
+      const base = route.type === 'toll' ? rr(21, 30) : route.type === 'dirt' ? rr(7, 12) : rr(12, 20);
+      a.cruise = base * (a.kind === 'truck' ? 0.78 : a.kind === 'angkot' ? 0.88 : 1);
+      a.speed = a.cruise * rr(0.75, 1);
+      return;
+    }
+  }
+}
+for (let i = 0; i < TRAFFIC_COUNT; i++) {
+  const kind = pick(['sedan', 'sedan', 'suv', 'pickup', 'angkot', 'angkot', 'truck', 'sedan']);
+  const mesh = trafficCarMesh(kind, pick(trafficColors));
+  scene.add(mesh);
+  const a = { mesh, kind, route: null, u: 0, dir: 1, speed: 12, cruise: 15,
+              brake: 0, honkCd: 0, x: 0, z: 0, heading: 0 };
+  placeTraffic(a, i > 10);
+  traffic.push(a);
+}
+const _tp = new THREE.Vector3(), _tt = new THREE.Vector3();
+let trafficToastCd = 0;
+function updateTraffic(dt) {
+  trafficToastCd -= dt;
+  for (const a of traffic) {
+    const route = a.route;
+    route.curve.getPointAt(a.u, _tp);
+    route.curve.getTangentAt(a.u, _tt);
+    const hx = _tt.x * a.dir, hz = _tt.z * a.dir;          // heading vector
+    const lx = hz, lz = -hx;                                // left side (Indonesia)
+    const lane = route.width * 0.24;
+    a.x = _tp.x + lx * lane; a.z = _tp.z + lz * lane;
+    a.heading = Math.atan2(hx, hz);
+    // --- AI: desired speed, brake for player / slower traffic ahead
+    let desired = a.cruise;
+    const toPlayerX = car.position.x - a.x, toPlayerZ = car.position.z - a.z;
+    const aheadP = toPlayerX * hx + toPlayerZ * hz;
+    const sideP = Math.abs(toPlayerX * lx + toPlayerZ * lz);
+    if (aheadP > 0 && aheadP < 30 && sideP < 3.4)
+      desired = Math.min(desired, Math.max(0, (aheadP - 9) * 0.55));
+    for (const b of traffic) {
+      if (b === a || b.route !== route || b.dir !== a.dir) continue;
+      let gap = (b.u - a.u) * a.dir;
+      if (route.closed) gap = ((gap % 1) + 1) % 1;
+      const gapM = gap * route.length;
+      if (gapM > 0 && gapM < 26) desired = Math.min(desired, Math.max(0, b.speed * (gapM / 26)));
+    }
+    // slow for sharp curves ahead
+    const aheadU = ((a.u + a.dir * 34 / route.length) % 1 + 1) % 1;
+    route.curve.getTangentAt(aheadU, _tt);
+    const turn = Math.abs(_tt.x * hz - _tt.z * hx);
+    if (turn > 0.34) desired = Math.min(desired, a.cruise * 0.55);
+    a.brake = desired < a.speed - 1.5 ? 1 : 0;
+    a.speed += clamp(desired - a.speed, -16 * dt, 5.5 * dt);
+    a.speed = Math.max(0, a.speed);
+    // advance along route (wrap closed loops, recycle at open ends)
+    a.u += a.dir * a.speed * dt / route.length;
+    if (route.closed) a.u = ((a.u % 1) + 1) % 1;
+    else if (a.u > 0.995 || a.u < 0.005) { placeTraffic(a, true); continue; }
+    const distPlayer = Math.hypot(a.x - car.position.x, a.z - car.position.z);
+    if (distPlayer > 780) { placeTraffic(a, true); continue; }
+    // pose
+    const gy = height(a.x, a.z);
+    a.mesh.position.set(a.x, gy + 0.06, a.z);
+    a.mesh.rotation.y = a.heading - Math.PI / 2;
+    const aheadH = height(a.x + hx * 4, a.z + hz * 4);
+    a.mesh.rotation.z = clamp((gy - aheadH) * 0.026, -0.28, 0.28);
+    for (const w of a.mesh.userData.wheels) w.rotation.z -= a.speed * dt / 0.36;
+    a.mesh.visible = distPlayer < 720;
+    // brake-light flare
+    tailMat.emissiveIntensity = 1.4 + (traffic.some(t => t.brake) ? 1.1 : 0);
+    // --- collision with player
+    const dx = car.position.x - a.x, dz = car.position.z - a.z;
+    const rr2 = a.mesh.userData.len * 0.42 + 2.0;
+    const d2 = dx * dx + dz * dz;
+    if (d2 < rr2 * rr2 && d2 > 0.01 && Math.abs(phys.speed) > 2) {
+      const d = Math.sqrt(d2);
+      car.position.x = a.x + dx / d * rr2;
+      car.position.z = a.z + dz / d * rr2;
+      const impact = Math.abs(phys.speed);
+      phys.speed *= 0.42; phys.vx *= 0.5; phys.vz *= 0.5;
+      a.speed = Math.max(0, a.speed - impact * 0.35);
+      state.damage = clamp(state.damage + impact * 0.3, 0, 100);
+      spawn(car.position.x, car.position.y + 1, car.position.z, 18, 0xffc46b, 8, 6, 0.6);
+      if (trafficToastCd <= 0) { toast('Tabrakan dengan mobil AI! 🚗💥'); trafficToastCd = 4; }
+    }
+  }
+}
+
 // ------------------------------------------------------------ game state
 let save = {}; try { save = JSON.parse(localStorage.getItem('racing-sim-world') || '{}'); } catch { save = {}; }
 const state = {
@@ -769,6 +929,12 @@ function drawMinimap() {
     if (r.closed) mm.closePath();
     mm.stroke();
   }
+  mm.fillStyle = '#ffd166';
+  for (const a of traffic) {
+    if (!a.mesh.visible) continue;
+    mm.beginPath();
+    mm.arc((a.x + W / 2) * sx, (a.z + D / 2) * sz, 2.1, 0, 7); mm.fill();
+  }
   const cx = (car.position.x + W / 2) * sx, cy = (car.position.z + D / 2) * sz;
   mm.save(); mm.translate(cx, cy); mm.rotate(-phys.heading + Math.PI);
   mm.fillStyle = '#ff2233';
@@ -874,6 +1040,7 @@ function step(dt) {
       phys.speed *= 0.35; phys.vx *= 0.35; phys.vz *= 0.35;
     }
   }
+  updateTraffic(dt);
   if (state.damage >= 100) { toast('Mobil rusak berat! Diperbaiki di bengkel 🔧'); state.damage = 55; state.coins = Math.max(0, state.coins - 40); }
 
   // camera modes + speed FOV / vignette (motion-blur feel)
@@ -925,6 +1092,7 @@ function step(dt) {
   $('nitrofill').style.width = (state.nitro * 100) + '%';
   $('coins').textContent = state.coins;
   $('smashed').textContent = state.smashed;
+  const tc = $('trafficCount'); if (tc) tc.textContent = traffic.filter(a => a.mesh.visible).length;
   $('damagefill').style.width = state.damage + '%';
   if (osc) {
     osc.frequency.value = 52 + spd * 3.4 + (inp.up ? 16 : 0);

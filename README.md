@@ -9,7 +9,17 @@ Project ini **terpisah total** dari project lain: folder, data, dan repo sendiri
 
 ## Cara main
 
-Butuh internet sekali untuk memuat library Three.js dari CDN, lalu:
+### Windows — EXE siap main (paling gampang) 🪟
+
+Unduh `RacingSimWorld-Windows-v1.1.0.zip` dari halaman
+[Releases](https://github.com/damn201/racing-sim-world/releases), ekstrak,
+lalu dobel-klik **`RacingSimWorld.exe`**. Offline, tanpa install, tanpa
+internet. `F11` untuk fullscreen. Build EXE dibuat otomatis oleh GitHub
+Actions (`.github/workflows/build-windows.yml`) setiap game berubah.
+
+### Browser
+
+Three.js sudah dibundel lokal di `vendor/`, jadi tidak butuh internet:
 
 ```bash
 # cara 1: server lokal (disarankan)
@@ -52,6 +62,16 @@ Di HP/tablet muncul tombol sentuh.
 - **Danau Biru** — permukaan danau dengan *planar reflection* asli (Reflector)
 - **Pom bensin** (3 lokasi) dan **gerbang tol** (2 lokasi di tol pesisir)
 
+### Lalu lintas AI 🚗
+
+42 mobil AI — sedan, SUV, pikap, **angkot**, dan truk — berjalan mengikuti
+jaringan jalan hasil trace map di lajur kiri ala Indonesia. Mereka punya
+kecepatan jelajah masing-masing (tol lebih kencang, jalan tanah pelan),
+mengerem kalau pemain atau mobil lain di depan, melambat sebelum tikungan
+tajam, lampu rem menyala saat mengerem, dan bisa ditabrak (mobil pemain
+rusak, mobil AI melambat). Mobil AI didaur ulang di sekitar pemain supaya
+jalanan selalu hidup; titik kuning di minimap adalah mereka.
+
 ### Bisa ditabrak & hancur 💥
 
 Pohon kecil, pagar, rumah kayu, pompa bensin, dan palang gerbang tol hancur jadi
@@ -67,6 +87,9 @@ Koin, level, dan warna tersimpan di `localStorage`.
 
 ```
 index.html                  game (HUD, menu, bengkel, minimap)
+electron/main.cjs           wrapper desktop Windows (EXE)
+vendor/three/               Three.js 0.160 lokal (offline)
+.github/workflows/          build EXE Windows otomatis + release
 src/main.js                 engine game Three.js (prosedural semua)
 src/world-data.js           data jalan/zona hasil generate (jangan edit manual)
 tools/generate_assets.py    generator aset mentah (sumber kebenaran data map)

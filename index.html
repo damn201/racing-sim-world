@@ -77,7 +77,7 @@
 
 <div id="hud">
   <div id="stats" class="panel">
-    🪙 <b id="coins">0</b> &nbsp; 💥 Hancur: <b id="smashed">0</b><br>
+    🪙 <b id="coins">0</b> &nbsp; 💥 Hancur: <b id="smashed">0</b> &nbsp; 🚗 AI: <b id="trafficCount">0</b><br>
     Kerusakan mobil
     <div id="damagebar"><div id="damagefill"></div></div>
   </div>
@@ -101,7 +101,7 @@
     <h1>RACING <span>SIM WORLD</span></h1>
     <p>Open world Indonesia dari map referensimu: kota, pegunungan, hutan, sungai,
        pantai, desa, sawah, dan kampung nelayan — dengan mobil merah widebody.
-       Pohon kecil, pagar, pom bensin, gerbang tol, dan rumah kayu bisa ditabrak sampai hancur.</p>
+       Pohon kecil, pagar, pom bensin, gerbang tol, dan rumah kayu bisa ditabrak sampai hancur. Jalanan hidup dengan lalu lintas AI: sedan, SUV, pikap, angkot, dan truk yang mengerem dan menghindar.</p>
     <div class="keys">
       <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / panah — gas, belok, rem &nbsp;
       <kbd>Shift</kbd> nitro &nbsp; <kbd>Spasi</kbd> rem tangan<br>
@@ -139,8 +139,8 @@
 
 <script type="importmap">
 {"imports":{
-  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three":"./vendor/three/three.module.js",
+  "three/addons/":"./vendor/three/addons/"
 }}
 </script>
 <script type="module" src="src/main.js"></script>

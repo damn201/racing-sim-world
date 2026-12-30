@@ -1,1 +1,13 @@
-{"description":"Open-world Indonesia racing game, procedural Three.js, traced from a reference map","license":"MIT","name":"racing-sim-world","scripts":{"assets":"python3 tools/generate_assets.py","check":"node --check src/main.js && node --check src/world-data.js","start":"python3 -m http.server 8000"},"type":"module","version":"1.0.0"}
+{
+ "description": "Open-world Indonesia racing game with AI traffic, procedural Three.js, traced from a reference map",
+ "license": "MIT",
+ "name": "racing-sim-world",
+ "scripts": {
+  "assets": "python3 tools/generate_assets.py",
+  "check": "node --check src/main.js && node --check src/world-data.js",
+  "start": "python3 -m http.server 8000"
+ },
+ "type": "module",
+ "version": "1.1.0",
+ "main": "electron/main.cjs"
+}
