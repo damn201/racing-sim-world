@@ -46,7 +46,7 @@ function height(x, z) {
 // ------------------------------------------------------------ renderer/scene
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;           // soft shadows
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -60,7 +60,7 @@ camera.position.set(-1050, 40, 160);
 
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.9);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1536, 1536);
 sun.shadow.camera.left = -260; sun.shadow.camera.right = 260;
 sun.shadow.camera.top = 260; sun.shadow.camera.bottom = -260;
 sun.shadow.camera.far = 1400; sun.shadow.bias = -0.0006; sun.shadow.radius = 4;
@@ -235,7 +235,7 @@ sea.rotation.x = -Math.PI / 2; sea.position.y = 1.1;
 scene.add(sea);
 // Planar reflection on the lake (real Reflector), tinted like water
 const lake = new Reflector(new THREE.CircleGeometry(165, 40), {
-  clipBias: 0.003, textureWidth: 1024, textureHeight: 1024, color: 0x7fa8b8 });
+  clipBias: 0.003, textureWidth: 512, textureHeight: 512, color: 0x7fa8b8 });
 lake.rotation.x = -Math.PI / 2; lake.position.set(200, 2.0, 290);
 scene.add(lake);
 // Animated caustics: two scrolling procedural voronoi-ish layers on the lake
@@ -312,13 +312,30 @@ for (const route of WORLD.routes) {
     scene.add(sh.mesh);
   }
 }
-function nearestRoadDist(x, z) {
-  let best = 1e9;
-  for (const r of roadCurves) for (let i = 0; i < r.pts.length; i += 3) {
-    const d = Math.hypot(x - r.pts[i].x, z - r.pts[i].z) - r.width / 2;
-    if (d < best) best = d;
+// Precomputed 20 m distance grid: scatter tests become O(1) lookups instead
+// of scanning every road point (this was a major chunk of loading time).
+const ROAD_GRID = (() => {
+  const cell = 20, gw = Math.ceil(W / cell) + 1, gd = Math.ceil(D / cell) + 1;
+  const grid = new Float32Array(gw * gd);
+  const pts = [];
+  for (const r of roadCurves)
+    for (let i = 0; i < r.pts.length; i += 2)
+      pts.push([r.pts[i].x, r.pts[i].z, r.width / 2]);
+  for (let gz = 0; gz < gd; gz++) for (let gx = 0; gx < gw; gx++) {
+    const x = gx * cell - W / 2, z = gz * cell - D / 2;
+    let best = 1e12;
+    for (const [px, pz, hw] of pts) {
+      const dx = x - px, dz = z - pz, d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+    grid[gz * gw + gx] = Math.sqrt(best);
   }
-  return best;
+  return { cell, gw, gd, grid };
+})();
+function nearestRoadDist(x, z) {
+  const gx = clamp(Math.round((x + W / 2) / ROAD_GRID.cell), 0, ROAD_GRID.gw - 1);
+  const gz = clamp(Math.round((z + D / 2) / ROAD_GRID.cell), 0, ROAD_GRID.gd - 1);
+  return ROAD_GRID.grid[gz * ROAD_GRID.gw + gx] - 6;
 }
 
 // ------------------------------------------------------------ props & collision
@@ -767,16 +784,16 @@ addEventListener('resize', () => {
 // leaves as instanced translucent blobs at the tips.
 {
   const branchSegs = [], leafTips = [];
-  const treeSpots = scatter(104, (x, z, h) => h > 3.6 && h < 70 &&
+  const treeSpots = scatter(72, (x, z, h) => h > 3.6 && h < 70 &&
     nearestRoadDist(x, z) > 13 && nearestRoadDist(x, z) < 150);
   for (const [tx, tz] of treeSpots) {
     const baseY = height(tx, tz), H = rr(9, 15);
-    const attractors = Array.from({ length: 90 }, () => {
+    const attractors = Array.from({ length: 52 }, () => {
       const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.6) * H * 0.42;
       return { x: tx + Math.cos(a) * r, y: baseY + H * rr(0.55, 1.12), z: tz + Math.sin(a) * r, alive: true };
     });
     let nodes = [{ x: tx, y: baseY, z: tz, parent: -1, depth: 0 }];
-    for (let iter = 0; iter < 60; iter++) {
+    for (let iter = 0; iter < 38; iter++) {
       const grow = new Map();
       for (const at of attractors) {
         if (!at.alive) continue;
@@ -801,7 +818,7 @@ addEventListener('resize', () => {
                      z: nd.z + v.z / ln * step, parent: i, depth: nd.depth + 1 });
       }
       nodes = nodes.concat(fresh);
-      if (nodes.length > 340) break;
+      if (nodes.length > 220) break;
     }
     const hasChild = new Set(nodes.map(n => n.parent));
     nodes.forEach((nd, i) => {
@@ -878,9 +895,9 @@ for (let i = 0; i < 10; i++) {
 {
   const tuftGeo = new THREE.ConeGeometry(0.55, 1.15, 5);
   tuftGeo.translate(0, 0.55, 0);
-  const tufts = new THREE.InstancedMesh(tuftGeo, std({ color: 0xffffff, roughness: 1 }), 3600);
+  const tufts = new THREE.InstancedMesh(tuftGeo, std({ color: 0xffffff, roughness: 1 }), 2400);
   const col = new THREE.Color();
-  scatter(3600, (x, z, h) => h > 3.4 && h < 85 && nearestRoadDist(x, z) > 7)
+  scatter(2400, (x, z, h) => h > 3.4 && h < 85 && nearestRoadDist(x, z) > 7)
     .forEach(([x, z], i) => {
       dummy.position.set(x, height(x, z), z);
       dummy.rotation.set(rr(-0.16, 0.16), rnd() * 3, rr(-0.16, 0.16));
@@ -932,14 +949,14 @@ for (let i = 0; i < 10; i++) {
 // Space-colonization shrubs: same growth algorithm, small crown volume.
 {
   const segs = [], tips = [];
-  for (const [tx, tz] of scatter(130, (x, z, h) => h > 3.4 && h < 80 && nearestRoadDist(x, z) > 9)) {
+  for (const [tx, tz] of scatter(90, (x, z, h) => h > 3.4 && h < 80 && nearestRoadDist(x, z) > 9)) {
     const baseY = height(tx, tz), H = rr(1.8, 3.4);
-    const attractors = Array.from({ length: 34 }, () => {
+    const attractors = Array.from({ length: 24 }, () => {
       const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.6) * H * 0.75;
       return { x: tx + Math.cos(a) * r, y: baseY + H * rr(0.4, 1.1), z: tz + Math.sin(a) * r, alive: true };
     });
     let nodes = [{ x: tx, y: baseY, z: tz, parent: -1, depth: 0 }];
-    for (let iter = 0; iter < 34; iter++) {
+    for (let iter = 0; iter < 24; iter++) {
       const grow = new Map();
       for (const at of attractors) {
         if (!at.alive) continue;
@@ -963,7 +980,7 @@ for (let i = 0; i < 10; i++) {
                      z: nd.z + v.z / ln * step, parent: i, depth: nd.depth + 1 });
       }
       nodes = nodes.concat(fresh);
-      if (nodes.length > 130) break;
+      if (nodes.length > 95) break;
     }
     const hasChild = new Set(nodes.map(n => n.parent));
     nodes.forEach((nd, i) => {
@@ -1005,24 +1022,31 @@ for (let i = 0; i < 10; i++) {
 // detail children (signs, awnings, AC, windows) only inside 300 m.
 const cullables = [];
 {
-  scene.updateMatrixWorld(true);
-  const box3 = new THREE.Box3(), size = new THREE.Vector3(), center = new THREE.Vector3();
+  const cheapRadius = (obj) => {
+    let r = 0;
+    obj.traverse(o => {
+      if (!o.isMesh || !o.geometry) return;
+      if (o.geometry.attributes.position.count > 6000) { r = 9999; return; }
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const local = o === obj ? 0 : o.position.length();
+      r = Math.max(r, local + o.geometry.boundingSphere.radius *
+        Math.max(o.scale.x, o.scale.y, o.scale.z));
+    });
+    return r;
+  };
   for (const obj of [...scene.children]) {
     if (obj.isInstancedMesh || obj.isLight || obj === sky || obj === sea ||
         obj === lake || obj === car || obj === lightShafts) continue;
-    box3.setFromObject(obj);
-    if (!isFinite(box3.min.x)) continue;
-    box3.getSize(size); box3.getCenter(center);
-    const radius = size.length() / 2;
+    const radius = cheapRadius(obj);
     if (radius > 230 || radius < 0.4) continue;
     const detail = [];
     if (obj.isGroup) for (const child of obj.children) {
-      const cb = new THREE.Box3().setFromObject(child);
-      const cs = cb.getSize(new THREE.Vector3());
-      if (cs.length() < 9 && child !== obj.children[0]) detail.push(child);
+      if (child !== obj.children[0] && cheapRadius(child) < 4.5) detail.push(child);
     }
     obj.traverse(o => { if (o.isMesh) { o.frustumCulled = true; o.matrixAutoUpdate = false; } });
-    cullables.push({ obj, center: center.clone(), radius, detail, lod: -1 });
+    const center = obj.position.clone();
+    center.y += radius * 0.35;
+    cullables.push({ obj, center, radius, detail, lod: -1 });
   }
 }
 let culledCount = 0, cullTimer = 0;
@@ -1718,7 +1742,11 @@ function step(dt) {
     }
   }
   mmTimer -= dt;
-  if (mmTimer <= 0) { mmTimer = 0.12; drawMinimap(); }
+  if (mmTimer <= 0) { mmTimer = 0.12; drawMinimap();
+requestAnimationFrame(() => {
+  const el = document.getElementById('loading');
+  if (el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }
+}); }
 }
 
 function animate() {
