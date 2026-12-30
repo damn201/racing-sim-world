@@ -43,21 +43,22 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path "release-build/RacingSimWorld-win32-x64/*" `
-            -DestinationPath "RacingSimWorld-Windows-v1.3.0.zip" -Force
-          Get-Item "RacingSimWorld-Windows-v1.3.0.zip" | Select-Object Name, Length
-          Get-FileHash "RacingSimWorld-Windows-v1.3.0.zip" -Algorithm SHA256
-      - name: Publish release v1.3.0
+            -DestinationPath "RacingSimWorld-Windows-v1.3.1.zip" -Force
+          Get-Item "RacingSimWorld-Windows-v1.3.1.zip" | Select-Object Name, Length
+          Get-FileHash "RacingSimWorld-Windows-v1.3.1.zip" -Algorithm SHA256
+      - name: Publish release v1.3.1
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.0
-          name: Racing Sim World v1.3.0 — Police + Culling/LOD + Graphics + Windows EXE
+          tag_name: v1.3.1
+          name: Racing Sim World v1.3.1 — Police + Culling/LOD + Graphics + Windows EXE
           body: |
-            ## Racing Sim World v1.3.0 🏎️🇮🇩
+            ## Racing Sim World v1.3.1 🏎️🇮🇩
 
+            - **Loading cepat v1.3.1**: grid jarak jalan O(1), space-colonization lebih ringan, bounds culling murah, loading screen, pixel-ratio/shadow/refleksi diringankan.
             - **Polisi v1.3**: level buronan bintang, mobil polisi POLISI mengejar dengan sirene lampu+suara, kabur untuk menghilangkan bintang, tertangkap = denda. Frustum culling + LOD manager, instancing rumput/reflektor/kerucut, semak space-colonization.
             - **Grafis v1.2**: PBR normal/roughness maps + IBL, SSAO ambient occlusion, motion blur temporal, caustics animasi, refraction/translucency, atmospheric scattering + sun disc, volumetric light shafts, pohon space-colonization, detail high-poly mobil/gedung, daun & kunang-kunang partikel.
             - **AI traffic**: 42 mobil AI (sedan, SUV, pikap, angkot, truk) berjalan di jaringan jalan map, lajur kiri ala Indonesia, mengerem untuk pemain & mobil lain, melambat di tikungan, bisa ditabrak.
-            - **Windows EXE siap main**: unduh `RacingSimWorld-Windows-v1.3.0.zip`, ekstrak, dobel-klik `RacingSimWorld.exe`. Offline, tidak perlu install, tidak perlu internet.
+            - **Windows EXE siap main**: unduh `RacingSimWorld-Windows-v1.3.1.zip`, ekstrak, dobel-klik `RacingSimWorld.exe`. Offline, tidak perlu install, tidak perlu internet.
             - Three.js sekarang dibundel lokal (vendor/), game jalan tanpa CDN.
             - F11 = fullscreen. Kontrol: WASD, Shift nitro, Spasi drift, C kamera, N malam, B bengkel.
-          files: RacingSimWorld-Windows-v1.3.0.zip
+          files: RacingSimWorld-Windows-v1.3.1.zip
