@@ -61,8 +61,8 @@ camera.position.set(-1050, 40, 160);
 const sun = new THREE.DirectionalLight(0xfff2d8, 2.9);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1536, 1536);
-sun.shadow.camera.left = -260; sun.shadow.camera.right = 260;
-sun.shadow.camera.top = 260; sun.shadow.camera.bottom = -260;
+sun.shadow.camera.left = -190; sun.shadow.camera.right = 190;
+sun.shadow.camera.top = 190; sun.shadow.camera.bottom = -190;
 sun.shadow.camera.far = 1400; sun.shadow.bias = -0.0006; sun.shadow.radius = 4;
 scene.add(sun, sun.target);
 scene.add(new THREE.HemisphereLight(0xbfe0ff, 0x4a5a3a, 0.85));
@@ -1224,7 +1224,7 @@ function updateTraffic(dt) {
     const aheadH = height(a.x + hx * 4, a.z + hz * 4);
     a.mesh.rotation.z = clamp((gy - aheadH) * 0.026, -0.28, 0.28);
     for (const w of a.mesh.userData.wheels) w.rotation.z -= a.speed * dt / 0.36;
-    a.mesh.visible = distPlayer < 720;
+    a.mesh.visible = distPlayer < 540;
     for (const w of a.mesh.userData.wheels) w.visible = distPlayer < 200;  // LOD
     // brake-light flare
     tailMat.emissiveIntensity = 1.4 + (traffic.some(t => t.brake) ? 1.1 : 0);
@@ -1771,10 +1771,53 @@ requestAnimationFrame(() => {
 }); }
 }
 
+// ------------------------------------------------------------ auto quality
+// Dynamic quality tiers keep FPS smooth on weaker PCs: resolution, SSAO,
+// bloom and shadow refresh step down when frame time is high, back up when
+// there is headroom. Press G to cycle tiers manually.
+let qualityTier = 1, qualityAuto = true, frameEma = 16, qualityTimer = 1.2, frameNo = 0;
+function applyQuality(tier) {
+  qualityTier = clamp(tier, 0, 3);
+  const pr = [Math.min(devicePixelRatio, 1.5), 1.25, 1.0, 0.85][qualityTier];
+  renderer.setPixelRatio(pr);
+  composer.setPixelRatio ? composer.setPixelRatio(pr) : null;
+  composer.setSize(innerWidth, innerHeight);
+  ssao.enabled = qualityTier === 0;
+  bloom.enabled = qualityTier < 3;
+  bloom.strength = qualityTier === 2 ? 0.25 : 0.42;
+  motionBlur.enabled = qualityTier < 3;
+}
+renderer.shadowMap.autoUpdate = false;
+addEventListener('keydown', e => {
+  if (e.code === 'KeyG') {
+    qualityAuto = false;
+    applyQuality((qualityTier + 1) % 4);
+    toast(`Grafis: ${['Tinggi', 'Sedang', 'Rendah', 'Sangat Rendah'][qualityTier]} (G untuk ganti)`);
+  }
+});
+applyQuality(1);
+
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const rawDt = clock.getDelta();
+  const dt = Math.min(rawDt, 0.05);
   elapsed += dt;
+  frameNo++;
+  frameEma = frameEma * 0.94 + Math.min(rawDt * 1000, 100) * 0.06;
+  qualityTimer -= dt;
+  if (qualityAuto && qualityTimer <= 0) {
+    qualityTimer = 1.6;
+    if (frameEma > 24 && qualityTier < 3) applyQuality(qualityTier + 1);
+    else if (frameEma < 13.5 && qualityTier > 0) applyQuality(qualityTier - 1);
+  }
+  if (frameNo % 20 === 0) {
+    const f = $('fps');
+    if (f) f.textContent = Math.round(1000 / Math.max(frameEma, 1)) + ' FPS';
+  }
+  // planar reflection renders the whole scene again: only near the lake
+  lake.visible = Math.hypot(car.position.x - 200, car.position.z - 290) < 500;
+  renderer.shadowMap.needsUpdate =
+    qualityTier < 2 || frameNo % (qualityTier === 2 ? 2 : 3) === 0;
   step(dt);
   composer.render();
 }
