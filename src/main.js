@@ -100,10 +100,10 @@ function canvasTex(size, draw, rx = 1, ry = 1) {
   draw(c.getContext('2d'), size);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
-  t.anisotropy = 8; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
-const grain = (g, s, base, spread, n = 9000) => {
+const grain = (g, s, base, spread, n = 3800) => {
   g.fillStyle = base; g.fillRect(0, 0, s, s);
   for (let i = 0; i < n; i++) {
     const v = Math.floor(rr(-spread, spread));
@@ -139,16 +139,23 @@ const texRoof = canvasTex(256, (g, s) => {
   g.fillStyle = 'rgba(90,32,20,.85)';
   for (let y = 0; y < s; y += 24) g.fillRect(0, y, s, 4);
 });
-const texGrass = canvasTex(256, (g, s) => grain(g, s, '#ffffff', 30, 12000), 90, 55);
+const texGrass = canvasTex(256, (g, s) => grain(g, s, '#ffffff', 30, 5000), 90, 55);
 const texRice = canvasTex(256, (g, s) => {
   grain(g, s, '#68ac3e', 30, 9000);
   g.fillStyle = '#8c6e42'; g.fillRect(0, 0, s, 9); g.fillRect(0, 0, 9, s);
 }, 1, 1);
-const signTex = (text, bg, fg = '#fff') => canvasTex(256, (g, s) => {
+const _signCache = new Map();
+const signTex = (text, bg, fg = '#fff') => {
+  const key = text + bg + fg;
+  if (_signCache.has(key)) return _signCache.get(key);
+  const tex = canvasTex(256, (g, s) => {
   g.fillStyle = bg; g.fillRect(0, 0, s, s / 2);
   g.fillStyle = fg; g.font = '900 44px Arial'; g.textAlign = 'center';
   g.fillText(text, s / 2, s / 4 + 16);
-});
+  });
+  _signCache.set(key, tex);
+  return tex;
+};
 const std = (o) => new THREE.MeshStandardMaterial(o);
 // Procedural PBR companion maps: tangent-space normal + roughness variation
 function normalTex(size = 256, strength = 26, rx = 1, ry = 1) {
@@ -469,24 +476,25 @@ function scatter(count, test) {
   return out;
 }
 const dummy = new THREE.Object3D();
+const deferredBuilds = [];  // heavy extras built in slices after first frame
 function instanced(geo, mat, spots, place) {
   const m = new THREE.InstancedMesh(geo, mat, spots.length);
   spots.forEach(([x, z], i) => { place(x, z, i); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); });
   m.castShadow = true; m.receiveShadow = true;
   scene.add(m); return m;
 }
-const forestSpots = scatter(2600, (x, z, h) => h > 16 && h < 150 && nearestRoadDist(x, z) > 15);
+const forestSpots = scatter(1900, (x, z, h) => h > 16 && h < 150 && nearestRoadDist(x, z) > 15);
 instanced(new THREE.CylinderGeometry(0.35, 0.55, 5, 6), std({ color: 0x4d341e, roughness: 1 }),
   forestSpots, (x, z) => { dummy.position.set(x, height(x, z) + 2.5, z); dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.setScalar(rr(0.8, 1.7)); });
 instanced(new THREE.ConeGeometry(3.4, 10, 8), std({ color: 0x24512a, roughness: 0.95 }),
   forestSpots, (x, z) => { dummy.position.set(x, height(x, z) + 9, z); dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.setScalar(rr(0.8, 1.7)); });
-const palmSpots = scatter(420, (x, z, h) => h > 2.6 && h < 15 && z > 330 && nearestRoadDist(x, z) > 13);
+const palmSpots = scatter(320, (x, z, h) => h > 2.6 && h < 15 && z > 330 && nearestRoadDist(x, z) > 13);
 instanced(new THREE.CylinderGeometry(0.28, 0.45, 9, 6), std({ color: 0x8a6b45, roughness: 1 }),
   palmSpots, (x, z) => { dummy.position.set(x, height(x, z) + 4.5, z); dummy.rotation.set(rr(-0.14, 0.14), rnd() * 3, rr(-0.14, 0.14)); dummy.scale.setScalar(rr(0.85, 1.35)); });
 instanced(new THREE.ConeGeometry(4.6, 2.6, 9), std({ color: 0x2e7d3a, roughness: 0.95 }),
   palmSpots, (x, z) => { dummy.position.set(x, height(x, z) + 9.4, z); dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.set(1, 0.55, 1); });
 // rocks on cliffs
-const rockSpots = scatter(500, (x, z, h) => h > 55 && nearestRoadDist(x, z) > 14);
+const rockSpots = scatter(360, (x, z, h) => h > 55 && nearestRoadDist(x, z) > 14);
 instanced(new THREE.DodecahedronGeometry(2.6, 0), std({ color: 0x77716a, roughness: 1, flatShading: true }),
   rockSpots, (x, z) => { dummy.position.set(x, height(x, z) + 0.8, z); dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3); dummy.scale.setScalar(rr(0.6, 2.6)); });
 
@@ -778,6 +786,7 @@ addEventListener('resize', () => {
 
 
 
+deferredBuilds.push(() => {
 // ------------------------------------------------------------ space colonization trees
 // Real space-colonization growth: attraction points in a crown volume pull
 // branch tips toward them; branches render as instanced tapered cylinders,
@@ -854,6 +863,8 @@ addEventListener('resize', () => {
   leaves.castShadow = true; scene.add(leaves);
 }
 
+});
+
 // ------------------------------------------------------------ volumetric light shafts
 // Additive sun shafts through forest/mountain air + headlight beam cone.
 const shaftMat = new THREE.MeshBasicMaterial({ color: 0xffe6b0, transparent: true,
@@ -890,6 +901,7 @@ for (let i = 0; i < 10; i++) {
   flagPole(zn.x + rr(-220, 220), zn.z + rr(-170, 170), pick([0xd92323, 0xffffff, 0x0e7490]));
 }
 
+deferredBuilds.push(() => {
 // ------------------------------------------------------------ instancing extras
 // Grass tufts, road reflectors and traffic cones as single instanced draws.
 {
@@ -1014,6 +1026,8 @@ for (let i = 0; i < 10; i++) {
   dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1);
   shrubLeaves.castShadow = true; scene.add(shrubLeaves);
 }
+
+});
 
 // ------------------------------------------------------------ frustum culling + LOD
 // Manual culling manager on top of Three's per-mesh frustum test: static
@@ -1746,6 +1760,14 @@ function step(dt) {
 requestAnimationFrame(() => {
   const el = document.getElementById('loading');
   if (el) { el.style.opacity = '0'; setTimeout(() => el.remove(), 450); }
+  // build heavy extras in idle slices so the world appears first
+  let di = 0;
+  const runSlice = () => {
+    if (di >= deferredBuilds.length) return;
+    try { deferredBuilds[di++](); } catch (e) { console.warn('deferred build', e); }
+    setTimeout(runSlice, 40);
+  };
+  setTimeout(runSlice, 60);
 }); }
 }
 

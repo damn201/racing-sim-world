@@ -11,7 +11,7 @@ Project ini **terpisah total** dari project lain: folder, data, dan repo sendiri
 
 ### Windows — EXE siap main (paling gampang) 🪟
 
-Unduh `RacingSimWorld-Windows-v1.3.1.zip` dari halaman
+Unduh `RacingSimWorld-Windows-v1.4.0.zip` dari halaman
 [Releases](https://github.com/damn201/racing-sim-world/releases), ekstrak,
 lalu dobel-klik **`RacingSimWorld.exe`**. Offline, tanpa install, tanpa
 internet. `F11` untuk fullscreen. Build EXE dibuat otomatis oleh GitHub
