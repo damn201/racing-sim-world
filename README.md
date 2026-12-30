@@ -11,7 +11,7 @@ Project ini **terpisah total** dari project lain: folder, data, dan repo sendiri
 
 ### Windows — EXE siap main (paling gampang) 🪟
 
-Unduh `RacingSimWorld-Windows-v1.1.0.zip` dari halaman
+Unduh `RacingSimWorld-Windows-v1.2.0.zip` dari halaman
 [Releases](https://github.com/damn201/racing-sim-world/releases), ekstrak,
 lalu dobel-klik **`RacingSimWorld.exe`**. Offline, tanpa install, tanpa
 internet. `F11` untuk fullscreen. Build EXE dibuat otomatis oleh GitHub
@@ -61,6 +61,18 @@ Di HP/tablet muncul tombol sentuh.
 - **Kampung Nelayan** — rumah panggung, dermaga, perahu bergoyang
 - **Danau Biru** — permukaan danau dengan *planar reflection* asli (Reflector)
 - **Pom bensin** (3 lokasi) dan **gerbang tol** (2 lokasi di tol pesisir)
+
+### Grafis v1.2 ✨
+
+PBR lengkap (albedo + normal + roughness prosedural, IBL environment,
+clearcoat cat flake), SSAO ambient occlusion, soft shadow, bloom emissive,
+motion blur temporal saat kencang, refleksi planar danau, caustics animasi
+di danau & pantai, refraction kaca/air, translucency daun, atmospheric
+scattering dengan sun disc & haze, volumetric light shafts di hutan,
+pohon hasil **space colonization** asli, shape grammar gedung bertingkat,
+detail high-poly mobil (grille, intercooler, rivet fender, DRL), bendera
+berkibar, daun berguguran & kunang-kunang. Pemetaan jujur tiap teknik ada
+di `docs/GRAPHICS.md`.
 
 ### Lalu lintas AI 🚗
 

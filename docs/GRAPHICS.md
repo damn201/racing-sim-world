@@ -11,25 +11,25 @@ dengan fondasi yang bisa ditingkatkan.
 | Teknik diminta | Status di build ini |
 |---|---|
 | Procedural instancing / instancing | ✅ `InstancedMesh`: ±2.600 pinus hutan, 420 kelapa, 500 batu tebing, lampu jalan |
-| PBR textures / layered materials | ✅ `MeshStandardMaterial` + `MeshPhysicalMaterial` clearcoat (cat mobil, air); tekstur albedo prosedural canvas/PNG. Belum ada normal/roughness map terpisah |
+| PBR textures / layered materials | ✅ v1.2: albedo + **normal map + roughness map prosedural** (aspal, fasad, kayu, genteng, tanah; juga PNG mentah di `assets/textures/*-normal.png`), IBL `RoomEnvironment`, cat mobil flake+clearcoat berlapis |
 | Planar reflection | ✅ Danau memakai `Reflector` Three.js (render target cermin asli). Laut memakai material fisik specular, bukan reflektor penuh (performa) |
 | Emissive bloom | ✅ `UnrealBloomPass`; papan nama, lampu, lampu mobil, jendela menyala saat malam |
 | Shape grammar | ✅ Gedung kota: podium→tower→atap→unit AC→papan nama→kanopi, parameter acak ter-seed |
 | Procedural texture | ✅ Semua tekstur dibuat kode (canvas di game, PIL di generator): aspal+marka, tanah, fasad+jendela, kayu, genteng, sawah |
-| Soft shadows + Ambient Occlusion | ✅ Shadow PCFSoft 2048 mengikuti mobil. AO: pendekatan hemisphere light + vertex-color terrain; belum SSAO pass |
-| Refraction / translucency / caustics | ⚠️ Pendekatan: air transparan + clearcoat + opacity; belum refraksi/caustics fisik |
-| Atmospheric scattering | ⚠️ Pendekatan: kubah langit shader gradien + `FogExp2` + warna matahari; bukan model Bruneton |
-| Volumetric clouds / volumetric light | ⚠️ Pendekatan: 60 billboard awan berlapis tekstur prosedural yang melayang; belum ray-marching volumetrik / god-ray pass |
-| Photorealistic texture / high-poly modeling | ⚠️ Prosedural low–mid poly dengan detail bentuk (widebody, splitter, wing, livery). Bukan fotorealistik; model mentah OBJ tersedia untuk ditingkatkan di Blender |
-| Motion blur | ⚠️ Pendekatan rasa kecepatan: FOV melebar + vignette saat kencang/nitro; bukan per-object motion blur |
+| Soft shadows + Ambient Occlusion | ✅ Shadow PCFSoft 2048 mengikuti mobil + **SSAO pass asli** (`SSAOPass`, kernel 9) di composer |
+| Refraction / translucency / caustics | ✅/⚠️ v1.2: `transmission`+IOR di kaca mobil & air (refraction), daun `transmission` (translucency), **caustics animasi** dua lapis prosedural di danau & pantai dangkal. Bukan caustics hasil ray-tracing fisik |
+| Atmospheric scattering | ⚠️ v1.2: shader langit dengan sun disc, forward-scattering glow, horizon haze + `FogExp2`; bukan model Bruneton penuh |
+| Volumetric clouds / volumetric light | ⚠️ 60 billboard awan berlapis melayang + **light shafts** kerucut aditif searah matahari di hutan/pegunungan (v1.2); belum ray-marching volumetrik sejati |
+| Photorealistic texture / high-poly modeling | ⚠️ Tekstur 512px + normal/roughness, detail mobil ditambah (grille, intercooler, rivet, DRL, antena, wiper), gedung bertingkat+balcon. Tetap prosedural, bukan fotorealistik hasil scan; OBJ mentah tersedia untuk Blender |
+| Motion blur | ✅/⚠️ v1.2: **AfterimagePass temporal** dengan damp mengikuti kecepatan + FOV/vignette; bukan per-object velocity blur |
 | Procedural geometry | ✅ Terrain heightfield, ribbon jalan Catmull-Rom dari trace map, sungai, sawah, semua bangunan & mobil |
 | GPU particles / particle system | ✅ Satu pool `THREE.Points` 2.600 partikel: debu tanah, asap drift, cipratan air, percikan tabrakan, nitro; puing 3D beterbangan terpisah |
-| Space colonization | ⚠️ Pendekatan: penyebaran pohon memakai scatter ter-seed dengan aturan zona/ketinggian/jarak jalan, bukan algoritma space-colonization untuk cabang |
+| Space colonization | ✅ v1.2: algoritma space-colonization asli (attraction points → cabang tumbuh) untuk 64 pohon hero, cabang instanced silinder tirus, daun di ujung cabang |
 | Procedural animation | ✅ Roll/pitch body mengikuti lereng & belokan, roda berputar + belok, perahu bergoyang, laut naik-turun, awan melayang |
 
 ## Arah peningkatan berikutnya (kalau mau lanjut)
 
-1. Normal/roughness map prosedural + SSAO pass (N8AO) untuk AO asli.
+1. ~~Normal/roughness + SSAO~~ selesai di v1.2. Berikutnya: N8AO untuk AO lebih halus.
 2. Model mobil & bangunan high-poly di Blender dari OBJ mentah yang sudah ada,
    ekspor GLB + tekstur PBR penuh.
 3. Godot/Unity/UE5 port memakai `assets/data/road-network.json` + heightmap

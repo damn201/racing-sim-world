@@ -287,7 +287,7 @@ def noise_texture(name, base, spread, size=256, lines=None):
     img.save(os.path.join(ROOT, "assets/textures", name))
 
 def build_textures():
-    noise_texture("asphalt.png", (38, 38, 42), 14, lines=lambda d, s: (
+    noise_texture("asphalt.png", (38, 38, 42), 14, size=512, lines=lambda d, s: (
         d.rectangle([s//2-3, 0, s//2+3, s//2], fill=(235, 220, 160)),
         d.rectangle([6, 0, 12, s], fill=(230, 230, 230)),
         d.rectangle([s-12, 0, s-6, s], fill=(230, 230, 230))))
@@ -305,10 +305,29 @@ def build_textures():
                 lit = random.random() < .25
                 d.rectangle([x, y, x + 18, y + 24],
                             fill=(255, 214, 130) if lit else (40, 58, 76))
-    noise_texture("building-facade.png", (196, 188, 172), 8, lines=windows)
+    noise_texture("building-facade.png", (196, 188, 172), 8, size=512, lines=windows)
     noise_texture("rice-field.png", (104, 172, 62), 22, lines=lambda d, s: (
         d.rectangle([0, 0, s, 8], fill=(140, 110, 66)),
         d.rectangle([0, 0, 8, s], fill=(140, 110, 66))))
+    # PBR companion maps (tangent-space normal + roughness), procedural
+    for name, strength, rough_base in [("asphalt", 34, 215), ("facade", 12, 175),
+                                       ("wood", 22, 205), ("roof", 30, 190),
+                                       ("ground", 20, 235)]:
+        size = 256
+        hgt = [[random.random() for _ in range(size)] for _ in range(size)]
+        nimg = Image.new("RGB", (size, size)); npx = nimg.load()
+        rimg = Image.new("L", (size, size)); rpx = rimg.load()
+        for y in range(size):
+            for x in range(size):
+                dx = (hgt[y][(x + 1) % size] - hgt[y][(x - 1) % size]) * strength
+                dy = (hgt[(y + 1) % size][x] - hgt[(y - 1) % size][x]) * strength
+                inv = 1.0 / (dx * dx + dy * dy + 1) ** 0.5
+                npx[x, y] = (int((-dx * inv * .5 + .5) * 255),
+                             int((-dy * inv * .5 + .5) * 255),
+                             int((inv * .5 + .5) * 255))
+                rpx[x, y] = max(30, min(255, rough_base + random.randint(-40, 40)))
+        nimg.save(os.path.join(ROOT, "assets/textures", f"{name}-normal.png"))
+        rimg.save(os.path.join(ROOT, "assets/textures", f"{name}-roughness.png"))
 
 def write_data():
     data = {
