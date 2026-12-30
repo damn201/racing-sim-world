@@ -1,0 +1,61 @@
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'src/**'
+      - 'vendor/**'
+      - 'electron/**'
+      - 'package.json'
+      - '.github/workflows/build-windows.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Package Electron app (Windows x64)
+        shell: pwsh
+        run: |
+          npx --yes @electron/packager . RacingSimWorld `
+            --platform=win32 --arch=x64 `
+            --electron-version=31.7.7 `
+            --out=release-build --overwrite --prune=false `
+            --ignore="^/dist" --ignore="^/assets" --ignore="^/docs" `
+            --ignore="^/tools" --ignore="^/\.github" --ignore="^/release-build"
+      - name: Verify EXE exists
+        shell: pwsh
+        run: |
+          $exe = "release-build/RacingSimWorld-win32-x64/RacingSimWorld.exe"
+          if (-not (Test-Path $exe)) { throw "EXE tidak ditemukan: $exe" }
+          Get-Item $exe | Select-Object Name, Length
+          Get-FileHash $exe -Algorithm SHA256
+      - name: Zip Windows build
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "release-build/RacingSimWorld-win32-x64/*" `
+            -DestinationPath "RacingSimWorld-Windows-v1.1.0.zip" -Force
+          Get-Item "RacingSimWorld-Windows-v1.1.0.zip" | Select-Object Name, Length
+          Get-FileHash "RacingSimWorld-Windows-v1.1.0.zip" -Algorithm SHA256
+      - name: Publish release v1.1.0
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.1.0
+          name: Racing Sim World v1.1.0 — AI Traffic + Windows EXE
+          body: |
+            ## Racing Sim World v1.1.0 🏎️🇮🇩
+
+            - **AI traffic**: 42 mobil AI (sedan, SUV, pikap, angkot, truk) berjalan di jaringan jalan map, lajur kiri ala Indonesia, mengerem untuk pemain & mobil lain, melambat di tikungan, bisa ditabrak.
+            - **Windows EXE siap main**: unduh `RacingSimWorld-Windows-v1.1.0.zip`, ekstrak, dobel-klik `RacingSimWorld.exe`. Offline, tidak perlu install, tidak perlu internet.
+            - Three.js sekarang dibundel lokal (vendor/), game jalan tanpa CDN.
+            - F11 = fullscreen. Kontrol: WASD, Shift nitro, Spasi drift, C kamera, N malam, B bengkel.
+          files: RacingSimWorld-Windows-v1.1.0.zip
