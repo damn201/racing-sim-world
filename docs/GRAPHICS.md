@@ -10,7 +10,7 @@ dengan fondasi yang bisa ditingkatkan.
 
 | Teknik diminta | Status di build ini |
 |---|---|
-| Procedural instancing / instancing | ✅ `InstancedMesh`: ±2.600 pinus hutan, 420 kelapa, 500 batu tebing, lampu jalan |
+| Procedural instancing / instancing | ✅ `InstancedMesh`: ±2.600 pinus hutan, 420 kelapa, 500 batu tebing, lampu jalan, cabang+daun pohon/semak space-colonization, 3.600 rumpun rumput, reflektor jalan, kerucut lalu lintas (v1.3) |
 | PBR textures / layered materials | ✅ v1.2: albedo + **normal map + roughness map prosedural** (aspal, fasad, kayu, genteng, tanah; juga PNG mentah di `assets/textures/*-normal.png`), IBL `RoomEnvironment`, cat mobil flake+clearcoat berlapis |
 | Planar reflection | ✅ Danau memakai `Reflector` Three.js (render target cermin asli). Laut memakai material fisik specular, bukan reflektor penuh (performa) |
 | Emissive bloom | ✅ `UnrealBloomPass`; papan nama, lampu, lampu mobil, jendela menyala saat malam |
@@ -24,7 +24,10 @@ dengan fondasi yang bisa ditingkatkan.
 | Motion blur | ✅/⚠️ v1.2: **AfterimagePass temporal** dengan damp mengikuti kecepatan + FOV/vignette; bukan per-object velocity blur |
 | Procedural geometry | ✅ Terrain heightfield, ribbon jalan Catmull-Rom dari trace map, sungai, sawah, semua bangunan & mobil |
 | GPU particles / particle system | ✅ Satu pool `THREE.Points` 2.600 partikel: debu tanah, asap drift, cipratan air, percikan tabrakan, nitro; puing 3D beterbangan terpisah |
-| Space colonization | ✅ v1.2: algoritma space-colonization asli (attraction points → cabang tumbuh) untuk 64 pohon hero, cabang instanced silinder tirus, daun di ujung cabang |
+| Space colonization | ✅ v1.2: algoritma space-colonization asli (attraction points → cabang tumbuh) untuk 104 pohon hero + 130 semak (v1.3), cabang instanced silinder tirus, daun di ujung cabang |
+| Frustum culling | ✅ v1.3: manager bounding-sphere vs frustum kamera tiap 0,22 dtk untuk grup statis (culled >950 m/off-frustum), di atas frustum test per-mesh bawaan Three.js; matriks statis dibekukan. |
+| LOD | ✅ v1.3: detail bangunan (papan nama, awning, AC, jendela) hanya <300 m, roda traffic/polisi <200–220 m, traffic hilang >720 m. |
+| Mobil polisi | ✅ v1.3: wanted level 1–5, pursuit steering ke posisi prediksi pemain, sirene lampu+suara, busted/denda, kabur menghilangkan bintang. |
 | Procedural animation | ✅ Roll/pitch body mengikuti lereng & belokan, roda berputar + belok, perahu bergoyang, laut naik-turun, awan melayang |
 
 ## Arah peningkatan berikutnya (kalau mau lanjut)

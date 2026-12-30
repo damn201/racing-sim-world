@@ -11,7 +11,7 @@ Project ini **terpisah total** dari project lain: folder, data, dan repo sendiri
 
 ### Windows — EXE siap main (paling gampang) 🪟
 
-Unduh `RacingSimWorld-Windows-v1.2.0.zip` dari halaman
+Unduh `RacingSimWorld-Windows-v1.3.0.zip` dari halaman
 [Releases](https://github.com/damn201/racing-sim-world/releases), ekstrak,
 lalu dobel-klik **`RacingSimWorld.exe`**. Offline, tanpa install, tanpa
 internet. `F11` untuk fullscreen. Build EXE dibuat otomatis oleh GitHub
@@ -61,6 +61,18 @@ Di HP/tablet muncul tombol sentuh.
 - **Kampung Nelayan** — rumah panggung, dermaga, perahu bergoyang
 - **Danau Biru** — permukaan danau dengan *planar reflection* asli (Reflector)
 - **Pom bensin** (3 lokasi) dan **gerbang tol** (2 lokasi di tol pesisir)
+
+### Polisi & performa v1.3 🚔
+
+Nabrak mobil AI/properti atau ngebut dekat polisi menaikkan **level buronan
+⭐–⭐⭐⭐⭐⭐**. Mobil polisi ber-livery POLISI muncul dari jalan terdekat dan
+mengejar dengan sirene lampu merah-biru + suara, titik biru di minimap.
+Kabur menjauh untuk menghilangkan bintang; kalau terkepung dalam keadaan
+pelan, kamu tertangkap: denda koin + respawn. Performa: **frustum culling**
+manager (bounding-sphere vs kamera, culled >950 m), **LOD** (detail
+bangunan hanya <300 m, roda traffic <200 m), instancing rumput/reflektor
+jalan/kerucut lalu lintas, dan semak **space colonization** (pohon hero
+naik jadi 104).
 
 ### Grafis v1.2 ✨
 

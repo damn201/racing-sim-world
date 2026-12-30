@@ -767,7 +767,7 @@ addEventListener('resize', () => {
 // leaves as instanced translucent blobs at the tips.
 {
   const branchSegs = [], leafTips = [];
-  const treeSpots = scatter(64, (x, z, h) => h > 3.6 && h < 70 &&
+  const treeSpots = scatter(104, (x, z, h) => h > 3.6 && h < 70 &&
     nearestRoadDist(x, z) > 13 && nearestRoadDist(x, z) < 150);
   for (const [tx, tz] of treeSpots) {
     const baseY = height(tx, tz), H = rr(9, 15);
@@ -871,6 +871,181 @@ flagPole(-1050, 150, 0xd92323); flagPole(-430, 96, 0xffffff);
 for (let i = 0; i < 10; i++) {
   const zn = pick(WORLD.zones.filter(z => z.kind === 'city'));
   flagPole(zn.x + rr(-220, 220), zn.z + rr(-170, 170), pick([0xd92323, 0xffffff, 0x0e7490]));
+}
+
+// ------------------------------------------------------------ instancing extras
+// Grass tufts, road reflectors and traffic cones as single instanced draws.
+{
+  const tuftGeo = new THREE.ConeGeometry(0.55, 1.15, 5);
+  tuftGeo.translate(0, 0.55, 0);
+  const tufts = new THREE.InstancedMesh(tuftGeo, std({ color: 0xffffff, roughness: 1 }), 3600);
+  const col = new THREE.Color();
+  scatter(3600, (x, z, h) => h > 3.4 && h < 85 && nearestRoadDist(x, z) > 7)
+    .forEach(([x, z], i) => {
+      dummy.position.set(x, height(x, z), z);
+      dummy.rotation.set(rr(-0.16, 0.16), rnd() * 3, rr(-0.16, 0.16));
+      dummy.scale.set(rr(0.8, 1.9), rr(0.7, 1.8), rr(0.8, 1.9));
+      dummy.updateMatrix(); tufts.setMatrixAt(i, dummy.matrix);
+      tufts.setColorAt(i, col.setHSL(0.29 + rnd() * 0.05, 0.55, rr(0.2, 0.36)));
+    });
+  dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1);
+  scene.add(tufts);
+
+  const reflPts = [];
+  for (const { curve, route } of roadCurves) {
+    if (route.type === 'dirt') continue;
+    const n = Math.floor(curve.getLength() / 17);
+    for (let i = 0; i < n; i++) reflPts.push(curve.getPointAt(i / n));
+  }
+  const reflectors = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.34, 0.14, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb703, emissiveIntensity: 1.6 }),
+    reflPts.length);
+  reflPts.forEach((pt, i) => {
+    dummy.position.set(pt.x, height(pt.x, pt.z) + 0.22, pt.z);
+    dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.setScalar(1);
+    dummy.updateMatrix(); reflectors.setMatrixAt(i, dummy.matrix);
+  });
+  dummy.rotation.set(0, 0, 0);
+  scene.add(reflectors);
+
+  const coneGeo = new THREE.ConeGeometry(0.42, 1.05, 10);
+  coneGeo.translate(0, 0.52, 0);
+  const cones = new THREE.InstancedMesh(coneGeo,
+    std({ color: 0xf06423, roughness: 0.7, emissive: 0x903c08, emissiveIntensity: 0.35 }), 170);
+  let ci = 0;
+  for (const { curve, route } of roadCurves) {
+    if (route.type === 'dirt' || ci >= 170) continue;
+    for (let i = 0; i < 15 && ci < 170; i++) {
+      const pt = curve.getPointAt(rnd()), tan = curve.getTangentAt(rnd());
+      const side = pick([1, -1]) * (route.width / 2 - 0.7);
+      const x = pt.x - tan.z * side, z = pt.z + tan.x * side;
+      dummy.position.set(x, height(x, z) + 0.1, z);
+      dummy.rotation.set(0, rnd() * 3, 0); dummy.scale.setScalar(rr(0.9, 1.25));
+      dummy.updateMatrix(); cones.setMatrixAt(ci++, dummy.matrix);
+    }
+  }
+  cones.count = ci; dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1);
+  cones.castShadow = true; scene.add(cones);
+}
+
+// Space-colonization shrubs: same growth algorithm, small crown volume.
+{
+  const segs = [], tips = [];
+  for (const [tx, tz] of scatter(130, (x, z, h) => h > 3.4 && h < 80 && nearestRoadDist(x, z) > 9)) {
+    const baseY = height(tx, tz), H = rr(1.8, 3.4);
+    const attractors = Array.from({ length: 34 }, () => {
+      const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.6) * H * 0.75;
+      return { x: tx + Math.cos(a) * r, y: baseY + H * rr(0.4, 1.1), z: tz + Math.sin(a) * r, alive: true };
+    });
+    let nodes = [{ x: tx, y: baseY, z: tz, parent: -1, depth: 0 }];
+    for (let iter = 0; iter < 34; iter++) {
+      const grow = new Map();
+      for (const at of attractors) {
+        if (!at.alive) continue;
+        let best = -1, bd = 1e9;
+        nodes.forEach((nd, i) => {
+          const d = (nd.x - at.x) ** 2 + (nd.y - at.y) ** 2 + (nd.z - at.z) ** 2;
+          if (d < bd) { bd = d; best = i; }
+        });
+        if (bd < 0.16) { at.alive = false; continue; }
+        if (bd > (H * 1.1) ** 2) continue;
+        const nd = nodes[best], ln = Math.sqrt(bd) || 1;
+        const v = grow.get(best) || { x: 0, y: 0, z: 0 };
+        v.x += (at.x - nd.x) / ln; v.y += (at.y - nd.y) / ln; v.z += (at.z - nd.z) / ln;
+        grow.set(best, v);
+      }
+      if (!grow.size) break;
+      const fresh = [];
+      for (const [i, v] of grow) {
+        const nd = nodes[i], ln = Math.hypot(v.x, v.y, v.z) || 1, step = H * 0.14;
+        fresh.push({ x: nd.x + v.x / ln * step, y: nd.y + Math.abs(v.y / ln) * step + step * 0.3,
+                     z: nd.z + v.z / ln * step, parent: i, depth: nd.depth + 1 });
+      }
+      nodes = nodes.concat(fresh);
+      if (nodes.length > 130) break;
+    }
+    const hasChild = new Set(nodes.map(n => n.parent));
+    nodes.forEach((nd, i) => {
+      if (nd.parent >= 0) segs.push([nodes[nd.parent], nd]);
+      if (!hasChild.has(i) && nd.depth > 1) tips.push(nd);
+    });
+  }
+  const segGeo = new THREE.CylinderGeometry(0.5, 1, 1, 5);
+  segGeo.translate(0, 0.5, 0);
+  const branches = new THREE.InstancedMesh(segGeo, std({ color: 0x4d341e, roughness: 1 }), segs.length);
+  const up = new THREE.Vector3(0, 1, 0), dirV = new THREE.Vector3(), q = new THREE.Quaternion();
+  segs.forEach(([a, b], i) => {
+    dirV.set(b.x - a.x, b.y - a.y, b.z - a.z);
+    const len = dirV.length() || 0.001;
+    q.setFromUnitVectors(up, dirV.normalize());
+    dummy.position.set(a.x, a.y, a.z); dummy.quaternion.copy(q);
+    dummy.scale.set(0.07, len, 0.07); dummy.updateMatrix();
+    branches.setMatrixAt(i, dummy.matrix);
+  });
+  dummy.quaternion.identity(); dummy.scale.setScalar(1);
+  scene.add(branches);
+  const shrubLeaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.62, 1),
+    new THREE.MeshPhysicalMaterial({ color: 0x357a35, roughness: 0.9, transmission: 0.15,
+      emissive: 0x0f3311, emissiveIntensity: 0.4 }), tips.length);
+  tips.forEach((nd, i) => {
+    dummy.position.set(nd.x, nd.y + 0.25, nd.z);
+    dummy.rotation.set(rnd() * 3, rnd() * 3, rnd() * 3);
+    dummy.scale.setScalar(rr(0.7, 1.5)); dummy.updateMatrix();
+    shrubLeaves.setMatrixAt(i, dummy.matrix);
+  });
+  dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1);
+  shrubLeaves.castShadow = true; scene.add(shrubLeaves);
+}
+
+// ------------------------------------------------------------ frustum culling + LOD
+// Manual culling manager on top of Three's per-mesh frustum test: static
+// groups get a bounding sphere; every 0.22 s each is tested against the
+// camera frustum and distance tiers — culled >950 m / off-frustum, LOD
+// detail children (signs, awnings, AC, windows) only inside 300 m.
+const cullables = [];
+{
+  scene.updateMatrixWorld(true);
+  const box3 = new THREE.Box3(), size = new THREE.Vector3(), center = new THREE.Vector3();
+  for (const obj of [...scene.children]) {
+    if (obj.isInstancedMesh || obj.isLight || obj === sky || obj === sea ||
+        obj === lake || obj === car || obj === lightShafts) continue;
+    box3.setFromObject(obj);
+    if (!isFinite(box3.min.x)) continue;
+    box3.getSize(size); box3.getCenter(center);
+    const radius = size.length() / 2;
+    if (radius > 230 || radius < 0.4) continue;
+    const detail = [];
+    if (obj.isGroup) for (const child of obj.children) {
+      const cb = new THREE.Box3().setFromObject(child);
+      const cs = cb.getSize(new THREE.Vector3());
+      if (cs.length() < 9 && child !== obj.children[0]) detail.push(child);
+    }
+    obj.traverse(o => { if (o.isMesh) { o.frustumCulled = true; o.matrixAutoUpdate = false; } });
+    cullables.push({ obj, center: center.clone(), radius, detail, lod: -1 });
+  }
+}
+let culledCount = 0, cullTimer = 0;
+const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sphere = new THREE.Sphere();
+function updateCulling(dt) {
+  cullTimer -= dt;
+  if (cullTimer > 0) return;
+  cullTimer = 0.22;
+  _pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_pm);
+  culledCount = 0;
+  for (const c of cullables) {
+    const dist = camera.position.distanceTo(c.center);
+    _sphere.set(c.center, c.radius);
+    const visible = dist < 950 && _frustum.intersectsSphere(_sphere);
+    c.obj.visible = visible;
+    if (!visible) { culledCount++; continue; }
+    const lod = dist < 300 ? 0 : 1;
+    if (lod !== c.lod) {
+      c.lod = lod;
+      for (const d of c.detail) d.visible = lod === 0;
+    }
+  }
 }
 
 // ------------------------------------------------------------ AI traffic
@@ -1012,6 +1187,7 @@ function updateTraffic(dt) {
     a.mesh.rotation.z = clamp((gy - aheadH) * 0.026, -0.28, 0.28);
     for (const w of a.mesh.userData.wheels) w.rotation.z -= a.speed * dt / 0.36;
     a.mesh.visible = distPlayer < 720;
+    for (const w of a.mesh.userData.wheels) w.visible = distPlayer < 200;  // LOD
     // brake-light flare
     tailMat.emissiveIntensity = 1.4 + (traffic.some(t => t.brake) ? 1.1 : 0);
     // --- collision with player
@@ -1027,13 +1203,188 @@ function updateTraffic(dt) {
       a.speed = Math.max(0, a.speed - impact * 0.35);
       state.damage = clamp(state.damage + impact * 0.3, 0, 100);
       spawn(car.position.x, car.position.y + 1, car.position.z, 18, 0xffc46b, 8, 6, 0.6);
-      if (trafficToastCd <= 0) { toast('Tabrakan dengan mobil AI! 🚗💥'); trafficToastCd = 4; }
+      addHeat(0.85);
+      if (trafficToastCd <= 0) { toast('Tabrakan dengan mobil AI! 🚗💥 Polisi datang!'); trafficToastCd = 4; }
     }
   }
 }
 
 // ------------------------------------------------------------ game state
 let save = {}; try { save = JSON.parse(localStorage.getItem('racing-sim-world') || '{}'); } catch { save = {}; }
+// ------------------------------------------------------------ police pursuit
+// Wanted system: hitting traffic/property or speeding near police raises
+// heat (stars). Police cars spawn on nearby roads and pursue with steering
+// toward the player's predicted position; siren lights flash, siren sounds,
+// minimap shows blue dots. Escape by breaking distance; get boxed in slow
+// and you're busted (fine + respawn).
+let heat = 0, wanted = 0, bustedMeter = 0, sirenOsc = null, sirenGain = null;
+function addHeat(amount) {
+  const before = wanted;
+  heat = clamp(heat + amount, 0, 5.4);
+  wanted = Math.min(5, Math.ceil(heat - 0.001));
+  if (wanted > before && wanted > 0) toast(`⭐ Level buronan ${wanted}! Polisi mengejar!`);
+}
+const police = [];
+{
+  const liveryTex = canvasTex(256, (g, s) => {
+    g.fillStyle = '#f4f6f8'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#123a6d'; g.fillRect(0, s * 0.42, s, s * 0.3);
+    g.fillStyle = '#fff'; g.font = 'bold 44px sans-serif';
+    g.textAlign = 'center'; g.fillText('POLISI', s / 2, s * 0.64);
+    g.fillStyle = '#f5c518'; g.fillRect(0, s * 0.72, s, 8);
+  });
+  for (let i = 0; i < 6; i++) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshPhysicalMaterial({ map: liveryTex, roughness: 0.32,
+      metalness: 0.25, clearcoat: 0.9, envMapIntensity: 1.1 });
+    const body = box(4.7, 0.72, 1.95, bodyMat, 0, 0.62, 0);
+    const cabin = box(2.3, 0.62, 1.78, carGlass, -0.25, 1.22, 0);
+    const roof = box(2.0, 0.1, 1.7, std({ color: 0xf4f6f8, roughness: 0.4 }), -0.25, 1.56, 0);
+    g.add(body, cabin, roof);
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xff2233,
+      emissive: 0xff1122, emissiveIntensity: 0.2 });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x2244ff,
+      emissive: 0x1133ff, emissiveIntensity: 0.2 });
+    g.add(box(0.5, 0.18, 0.72, redMat, -0.25, 1.72, -0.42));
+    g.add(box(0.5, 0.18, 0.72, blueMat, -0.25, 1.72, 0.42));
+    g.add(box(0.5, 0.1, 1.7, carBlack, -0.25, 1.62, 0));
+    for (const s of [1, -1]) {
+      g.add(box(0.12, 0.2, 0.52, new THREE.MeshStandardMaterial({
+        color: 0xfff6d8, emissive: 0xffe9a8, emissiveIntensity: 2.2 }), 2.36, 0.68, s * 0.62));
+      g.add(box(0.12, 0.18, 0.52, new THREE.MeshStandardMaterial({
+        color: 0xff3344, emissive: 0xdd1122, emissiveIntensity: 1.4 }), -2.36, 0.7, s * 0.62));
+    }
+    const wheels = [];
+    for (const [wx, wz] of [[1.55, 0.92], [1.55, -0.92], [-1.55, 0.92], [-1.55, -0.92]]) {
+      const pivot = new THREE.Group(); pivot.position.set(wx, 0.42, wz);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 18),
+        std({ color: 0x14161a, roughness: 0.92 }));
+      tire.rotation.x = Math.PI / 2; tire.castShadow = true;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.32, 10),
+        std({ color: 0xc9ced6, roughness: 0.3, metalness: 0.9 }));
+      rim.rotation.x = Math.PI / 2;
+      pivot.add(tire, rim); g.add(pivot); wheels.push(pivot);
+    }
+    g.visible = false;
+    scene.add(g);
+    police.push({ mesh: g, wheels, redMat, blueMat, active: false,
+                  x: 0, z: 0, heading: 0, speed: 0, phase: i * 1.7 });
+  }
+}
+const sirenLight = new THREE.PointLight(0xff3344, 0, 46, 1.6);
+scene.add(sirenLight);
+function spawnPolice(p) {
+  // appear on a road 130-240 m from the player, out of direct sight
+  for (let tries = 0; tries < 24; tries++) {
+    const { curve } = pick(roadCurves);
+    const pt = curve.getPointAt(rnd());
+    const d = Math.hypot(pt.x - car.position.x, pt.z - car.position.z);
+    if (d > 130 && d < 250) {
+      p.x = pt.x; p.z = pt.z;
+      p.heading = Math.atan2(car.position.x - pt.x, car.position.z - pt.z);
+      p.speed = 12; p.active = true; p.mesh.visible = true;
+      return;
+    }
+  }
+  const a = rnd() * Math.PI * 2;
+  p.x = car.position.x + Math.sin(a) * 190;
+  p.z = car.position.z + Math.cos(a) * 190;
+  p.heading = Math.atan2(car.position.x - p.x, car.position.z - p.z);
+  p.speed = 12; p.active = true; p.mesh.visible = true;
+}
+function updatePolice(dt) {
+  const spd = Math.abs(phys.speed);
+  const wantCount = wanted === 0 ? 0 : Math.min(6, wanted + 1);
+  police.forEach((p, i) => {
+    if (i < wantCount && !p.active) spawnPolice(p);
+    if (i >= wantCount && p.active) { p.active = false; p.mesh.visible = false; }
+  });
+  let nearest = 1e9, nearestP = null;
+  for (const p of police) {
+    if (!p.active) continue;
+    const lead = clamp(Math.hypot(car.position.x - p.x, car.position.z - p.z) / 42, 0, 1.6);
+    const tx = car.position.x + Math.sin(phys.heading) * phys.speed * lead * 0.55;
+    const tz = car.position.z + Math.cos(phys.heading) * phys.speed * lead * 0.55;
+    const desired = Math.atan2(tx - p.x, tz - p.z);
+    let dh = desired - p.heading;
+    while (dh > Math.PI) dh -= Math.PI * 2;
+    while (dh < -Math.PI) dh += Math.PI * 2;
+    p.heading += clamp(dh, -1.55 * dt, 1.55 * dt);
+    const dist = Math.hypot(car.position.x - p.x, car.position.z - p.z);
+    nearest = Math.min(nearest, dist);
+    if (dist === nearest) nearestP = p;
+    const topSpeed = 34 + wanted * 3.2;
+    const target = dist < 9 ? Math.min(topSpeed, spd + 4) : topSpeed;
+    p.speed += clamp(target - p.speed, -26 * dt, 13 * dt);
+    p.speed *= 1 - Math.min(0.55, Math.abs(dh)) * dt * 1.15;
+    p.x += Math.sin(p.heading) * p.speed * dt;
+    p.z += Math.cos(p.heading) * p.speed * dt;
+    for (const s of solids) {                       // don't drive through buildings
+      const dx = p.x - s.x, dz = p.z - s.z, d2 = dx * dx + dz * dz, r = s.r + 2.2;
+      if (d2 < r * r && d2 > 0.001) {
+        const d = Math.sqrt(d2);
+        p.x = s.x + dx / d * r; p.z = s.z + dz / d * r; p.speed *= 0.72;
+      }
+    }
+    if (dist > 620) spawnPolice(p);                 // left far behind: rejoin chase
+    const y = height(p.x, p.z);
+    p.mesh.position.set(p.x, y + 0.06, p.z);
+    p.mesh.rotation.set(0, p.heading - Math.PI / 2, 0);
+    for (const w of p.wheels) { w.rotation.z -= p.speed * dt / 0.42; w.visible = dist < 220; }
+    const flash = Math.sin(elapsed * 11 + p.phase) > 0;
+    p.redMat.emissiveIntensity = flash ? 4.2 : 0.15;
+    p.blueMat.emissiveIntensity = flash ? 0.15 : 4.2;
+    if (dist < 4.6) {                               // ram / block the player
+      const push = (4.6 - dist) * 0.55;
+      const dx = (car.position.x - p.x) / (dist || 1), dz = (car.position.z - p.z) / (dist || 1);
+      car.position.x += dx * push; car.position.z += dz * push;
+      phys.speed *= 0.82; state.damage = clamp(state.damage + 1.6, 0, 100);
+      spawn(car.position.x, car.position.y + 0.7, car.position.z, 8, 0xffcc66, 3.4, 0.4, 1.6, 5);
+    }
+  }
+  // heat dynamics
+  if (wanted > 0) {
+    if (spd > 34 && nearest < 130) heat = clamp(heat + dt * 0.07, 0, 5.4);
+    if (nearest > 170 && spd < 22) {
+      heat -= dt * 0.055;
+      if (heat <= 0.02) { heat = 0; toast('✅ Berhasil kabur! Bintang hilang.'); }
+    }
+    wanted = heat <= 0.02 ? 0 : Math.min(5, Math.ceil(heat - 0.001));
+    if (nearest < 10 && spd < 4.5) {
+      bustedMeter += dt;
+      if (bustedMeter > 2.6) {
+        bustedMeter = 0; heat = 0; wanted = 0;
+        const fine = Math.min(state.coins, 180);
+        state.coins -= fine;
+        toast(`🚔 Tertangkap polisi! Denda ${fine} koin.`);
+        phys.speed = 0;
+        car.position.set(-880, height(-880, 60) + 0.4, 60);
+        phys.heading = Math.PI / 2;
+      }
+    } else bustedMeter = Math.max(0, bustedMeter - dt * 1.6);
+  }
+  // siren light + sound follow nearest unit
+  if (nearestP && wanted > 0) {
+    sirenLight.position.set(nearestP.x, height(nearestP.x, nearestP.z) + 3.4, nearestP.z);
+    const flash = Math.sin(elapsed * 11 + nearestP.phase) > 0;
+    sirenLight.color.set(flash ? 0xff2233 : 0x2244ff);
+    sirenLight.intensity = clamp(90 - nearest * 0.5, 0, 60);
+  } else sirenLight.intensity = 0;
+  if (audio) {
+    if (!sirenOsc) {
+      sirenOsc = audio.createOscillator(); sirenOsc.type = 'triangle';
+      sirenGain = audio.createGain(); sirenGain.gain.value = 0;
+      sirenOsc.connect(sirenGain).connect(audio.destination); sirenOsc.start();
+    }
+    const on = wanted > 0 && nearest < 260;
+    sirenOsc.frequency.value = Math.sin(elapsed * 5.2) > 0 ? 940 : 700;
+    sirenGain.gain.value = on ? clamp(0.05 - nearest * 0.00016, 0.004, 0.05) : 0;
+  }
+  const wEl = $('wanted');
+  if (wEl) wEl.textContent = wanted ? '⭐'.repeat(wanted) +
+    (bustedMeter > 0.15 ? ` tertangkap ${(bustedMeter / 2.6 * 100).toFixed(0)}%` : '') : '';
+}
+
 const state = {
   running: false, coins: save.coins ?? 120, smashed: 0, damage: 0,
   engine: save.engine ?? 1, tires: save.tires ?? 1, color: save.color ?? 0xc40d1a,
@@ -1161,6 +1512,12 @@ function drawMinimap() {
     mm.beginPath();
     mm.arc((a.x + W / 2) * sx, (a.z + D / 2) * sz, 2.1, 0, 7); mm.fill();
   }
+  mm.fillStyle = '#3b82f6';
+  for (const p of police) {
+    if (!p.active) continue;
+    mm.beginPath();
+    mm.arc((p.x + W / 2) * sx, (p.z + D / 2) * sz, 3.1, 0, 7); mm.fill();
+  }
   const cx = (car.position.x + W / 2) * sx, cy = (car.position.z + D / 2) * sz;
   mm.save(); mm.translate(cx, cy); mm.rotate(-phys.heading + Math.PI);
   mm.fillStyle = '#ff2233';
@@ -1182,7 +1539,7 @@ function breakObject(d, impactSpeed) {
   burstDebris(d.x, y + 2, d.z, color, d.r > 6 ? 30 : 15, 10 + impactSpeed * 0.25);
   spawn(d.x, y + 2.5, d.z, 42, 0xcbb98a, 8, 7, 1.1);
   scene.remove(d.obj);
-  state.coins += d.coins; state.smashed++;
+  state.coins += d.coins; state.smashed++; addHeat(0.32);
   state.damage = clamp(state.damage + (d.r > 6 ? 7 : 2.5), 0, 100);
   toast(d.label);
   persist();
@@ -1267,6 +1624,8 @@ function step(dt) {
     }
   }
   updateTraffic(dt);
+  updatePolice(dt);
+  updateCulling(dt);
   if (state.damage >= 100) { toast('Mobil rusak berat! Diperbaiki di bengkel 🔧'); state.damage = 55; state.coins = Math.max(0, state.coins - 40); }
 
   // camera modes + speed FOV / vignette (motion-blur feel)
